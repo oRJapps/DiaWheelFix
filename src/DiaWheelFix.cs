@@ -19,8 +19,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("DiaWheelFix")]
 [assembly: AssemblyDescription("Makes the mouse wheel scroll pages in the Dia browser on Windows")]
 [assembly: AssemblyProduct("DiaWheelFix")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
 
 static class DiaWheelFix {
   const string AppName = "DiaWheelFix";
@@ -118,6 +118,7 @@ static class DiaWheelFix {
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, uint flags, StringBuilder name, ref uint size);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
   [DllImport("user32.dll")] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
@@ -132,7 +133,7 @@ static class DiaWheelFix {
   static int logCount;
 
   static void Log(string s) {
-    if (log == null || logCount++ > 200) return;
+    if (log == null || logCount++ > 2000) return;
     try { log.WriteLine(DateTime.Now.ToString("HH:mm:ss.fff") + " " + s); } catch { }
   }
 
@@ -156,8 +157,20 @@ static class DiaWheelFix {
         IntPtr fresh = SetWindowsHookEx(14, proc, GetModuleHandle(null), 0);
         if (fresh != IntPtr.Zero) { UnhookWindowsHookEx(hook); hook = fresh; }
         Log("rehook " + (fresh != IntPtr.Zero));
+        WriteStatus(fresh != IntPtr.Zero);
       }
     }
+  }
+
+  // Status file, rewritten every 30 seconds, for diagnosing the next time scrolling stops
+  static long wheelSeen, wheelForwarded, postFailed;
+
+  static void WriteStatus(bool rehooked) {
+    try {
+      File.WriteAllText(Path.Combine(Path.GetTempPath(), "DiaWheelFix-status.txt"),
+        "updated=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " started=" + Process.GetCurrentProcess().StartTime.ToString("yyyy-MM-dd HH:mm:ss") +
+        " rehooked=" + rehooked + " wheelSeen=" + wheelSeen + " forwarded=" + wheelForwarded + " postFailed=" + postFailed);
+    } catch { }
   }
 
   // Update check: asks GitHub for the latest release once a day (only the version number is read)
@@ -298,6 +311,12 @@ static class DiaWheelFix {
     Log("pt=" + pt.X + "," + pt.Y + " under=" + Cls(h) + " root=" + Cls(root) + " pid=" + pid + " dia=" + dia);
     if (!dia) return IntPtr.Zero;
     IntPtr found = IntPtr.Zero;
+    if (log != null) EnumChildWindows(root, (c, l) => {   // list every page window as a candidate
+      RECT r;
+      if (Cls(c) == "Chrome_RenderWidgetHostHWND" && GetWindowRect(c, out r))
+        Log("  candidate " + c + " parent=" + Cls(GetParent(c)) + " vis=" + IsWindowVisible(c) + " rect=" + r.L + "," + r.T + "," + r.R + "," + r.B);
+      return true;
+    }, IntPtr.Zero);
     EnumChildWindows(root, (c, l) => {
       var s = new StringBuilder(64); GetClassName(c, s, 64);
       RECT r;
@@ -312,6 +331,7 @@ static class DiaWheelFix {
     int msg = w.ToInt32();
     if (n >= 0 && (msg == WM_MOUSEWHEEL || msg == WM_MOUSEHWHEEL)) {
       HOOK s = (HOOK)Marshal.PtrToStructure(l, typeof(HOOK));
+      wheelSeen++;
       IntPtr page = FindPage(s.pt);
       if (page != IntPtr.Zero) {
         uint keys = 0;
@@ -320,6 +340,8 @@ static class DiaWheelFix {
         IntPtr wp = new IntPtr(unchecked((int)((s.mouseData & 0xFFFF0000) | keys)));
         IntPtr lp = new IntPtr(((s.pt.Y & 0xFFFF) << 16) | (s.pt.X & 0xFFFF));
         bool ok = PostMessage(page, (uint)msg, wp, lp);
+        wheelForwarded++;
+        if (!ok) postFailed++;
         Log("  forwarded to " + page + " delta=" + (short)(s.mouseData >> 16) + " post=" + ok);
         return new IntPtr(1);   // swallow the original, Dia would drop it anyway
       }
