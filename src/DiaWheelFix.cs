@@ -27,6 +27,9 @@ static class DiaWheelFix {
 
   [STAThread]
   static int Main(string[] args) {
+    // Work in real pixels, so window positions and the cursor position always use the same scale,
+    // whatever the display scaling was when this process started.
+    try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { }   // PER_MONITOR_AWARE_V2
     string mode = args.Length > 0 ? args[0].ToLowerInvariant() : "";
     if (mode == "--run") { RunForwarder(); return 0; }
     if (mode == "--debug") {   // like --run, but logs each wheel event to %TEMP%\DiaWheelFix.log
@@ -119,6 +122,8 @@ static class DiaWheelFix {
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
   [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+  [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
+  [DllImport("user32.dll")] static extern uint GetDpiForSystem();
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
   [DllImport("user32.dll")] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
@@ -163,13 +168,16 @@ static class DiaWheelFix {
   }
 
   // Status file, rewritten every 30 seconds, for diagnosing the next time scrolling stops
-  static long wheelSeen, wheelForwarded, postFailed;
+  // diaNoPage: wheel over Dia but no page window contained the cursor; lastMiss: the last such case
+  static long wheelSeen, wheelForwarded, postFailed, diaNoPage;
+  static string lastMiss = "-";
 
   static void WriteStatus(bool rehooked) {
     try {
       File.WriteAllText(Path.Combine(Path.GetTempPath(), "DiaWheelFix-status.txt"),
         "updated=" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " started=" + Process.GetCurrentProcess().StartTime.ToString("yyyy-MM-dd HH:mm:ss") +
-        " rehooked=" + rehooked + " wheelSeen=" + wheelSeen + " forwarded=" + wheelForwarded + " postFailed=" + postFailed);
+        " rehooked=" + rehooked + " wheelSeen=" + wheelSeen + " forwarded=" + wheelForwarded + " postFailed=" + postFailed +
+        " diaNoPage=" + diaNoPage + " lastMiss=" + lastMiss + " dpi=" + GetDpiForSystem());
     } catch { }
   }
 
@@ -320,10 +328,13 @@ static class DiaWheelFix {
     EnumChildWindows(root, (c, l) => {
       var s = new StringBuilder(64); GetClassName(c, s, 64);
       RECT r;
-      if (s.ToString() == "Chrome_RenderWidgetHostHWND" && IsWindowVisible(c) && GetWindowRect(c, out r)
-          && pt.X >= r.L && pt.X < r.R && pt.Y >= r.T && pt.Y < r.B) { found = c; return false; }
+      if (s.ToString() == "Chrome_RenderWidgetHostHWND" && IsWindowVisible(c) && GetWindowRect(c, out r)) {
+        if (pt.X >= r.L && pt.X < r.R && pt.Y >= r.T && pt.Y < r.B) { found = c; return false; }
+        lastMiss = "pt=" + pt.X + "," + pt.Y + " page=" + r.L + "," + r.T + "," + r.R + "," + r.B;
+      }
       return true;
     }, IntPtr.Zero);
+    if (found == IntPtr.Zero) diaNoPage++;
     return found;
   }
 
