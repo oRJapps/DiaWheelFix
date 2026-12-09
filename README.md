@@ -41,7 +41,7 @@ src\build.cmd
 ## 注意
 
 - Dia の内部構造に依存しています。Dia のアップデートで動かなくなる可能性があります。
-- 動作を確認したバージョン：Dia 1.4.0.424
+- 動作を確認したバージョン：Dia 1.9.0.292
 
 ## ライセンス
 
@@ -92,7 +92,7 @@ src\build.cmd
 ## Notes
 
 - It depends on Dia's internal structure. A Dia update may stop it from working.
-- Tested with: Dia 1.4.0.424
+- Tested with: Dia 1.9.0.292
 - The confirmation dialogs are in Japanese.
 
 ## License
