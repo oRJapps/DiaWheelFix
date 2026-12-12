@@ -298,14 +298,18 @@ static class DiaWheelFix {
     try { Directory.CreateDirectory(Path.GetDirectoryName(NotifiedFile)); File.WriteAllText(NotifiedFile, tag); } catch { }
   }
 
-  // Checked on every wheel event (no PID cache), so a reused PID can never be mistaken for Dia
-  static bool IsDia(uint pid) {
+  // Apps whose page windows do not scroll with the wheel by themselves
+  static readonly string[] TargetExes = { "Dia.exe", "Edge-Drop.exe" };
+
+  // Checked on every wheel event (no PID cache), so a reused PID can never be mistaken for a target app
+  static bool IsTarget(uint pid) {
     IntPtr h = OpenProcess(0x1000, false, pid);   // PROCESS_QUERY_LIMITED_INFORMATION
     if (h == IntPtr.Zero) return false;
     try {
       var sb = new StringBuilder(1024); uint size = (uint)sb.Capacity;
       if (!QueryFullProcessImageName(h, 0, sb, ref size)) return false;
-      return sb.ToString().EndsWith("\\Dia.exe", StringComparison.OrdinalIgnoreCase);
+      string exe = Path.GetFileName(sb.ToString());
+      return Array.Exists(TargetExes, t => t.Equals(exe, StringComparison.OrdinalIgnoreCase));
     } finally { CloseHandle(h); }
   }
 
@@ -315,7 +319,7 @@ static class DiaWheelFix {
     if (h == IntPtr.Zero) return IntPtr.Zero;
     IntPtr root = GetAncestor(h, 2);   // GA_ROOT
     uint pid; GetWindowThreadProcessId(root, out pid);
-    bool dia = IsDia(pid);
+    bool dia = IsTarget(pid);
     Log("pt=" + pt.X + "," + pt.Y + " under=" + Cls(h) + " root=" + Cls(root) + " pid=" + pid + " dia=" + dia);
     if (!dia) return IntPtr.Zero;
     IntPtr found = IntPtr.Zero;
