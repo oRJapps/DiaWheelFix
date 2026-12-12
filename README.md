@@ -2,7 +2,9 @@
 
 Windows 版 [Dia](https://www.diabrowser.com/) ブラウザで、マウスホイールを回してもページがスクロールしない問題を解消するツールです。
 
-> 非公式ツールです。The Browser Company とは関係ありません。
+v1.0.4 からは、同じようにホイールでスクロールしない Edge-Drop でも使えます。
+
+> 非公式ツールです。The Browser Company、Edge-Drop の開発元とは関係ありません。
 
 ## 使い方
 
@@ -40,8 +42,8 @@ src\build.cmd
 
 ## 注意
 
-- Dia の内部構造に依存しています。Dia のアップデートで動かなくなる可能性があります。
-- 動作を確認したバージョン：Dia 1.9.0.292
+- Dia と Edge-Drop の内部構造に依存しています。それぞれのアップデートで動かなくなる可能性があります。
+- 動作を確認したバージョン：Dia 1.9.0.292、Edge-Drop 0.3.1.0
 
 ## ライセンス
 
@@ -53,7 +55,9 @@ src\build.cmd
 
 A tool that fixes an issue in the Windows version of the [Dia](https://www.diabrowser.com/) browser where pages don't scroll when you turn the mouse wheel.
 
-> This is an unofficial tool. It is not affiliated with The Browser Company.
+Starting with v1.0.4, it also works with Edge-Drop, which doesn't scroll with the mouse wheel either.
+
+> This is an unofficial tool. It is not affiliated with The Browser Company or the developer of Edge-Drop.
 
 ## Usage
 
@@ -91,8 +95,8 @@ src\build.cmd
 
 ## Notes
 
-- It depends on Dia's internal structure. A Dia update may stop it from working.
-- Tested with: Dia 1.9.0.292
+- It depends on the internal structure of Dia and Edge-Drop. An update to either app may stop it from working.
+- Tested with: Dia 1.9.0.292, Edge-Drop 0.3.1.0
 - The confirmation dialogs are in Japanese.
 
 ## License
